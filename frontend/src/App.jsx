@@ -6,6 +6,9 @@ import './App.css';
 function App() {
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const requestRef = React.useRef(0);
+  const projectRequestRef = React.useRef(0);
   
   // Filters & Pagination
   const [statusFilter, setStatusFilter] = useState('');
@@ -27,22 +30,46 @@ function App() {
     fetchProjects();
   }, [statusFilter, priorityFilter, sort, page]);
 
-  const fetchTasks = async () => {
+  const fetchTasks = async (isRetry = false, attempt = 1) => {
+    if (!isRetry) requestRef.current += 1;
+    const reqId = requestRef.current;
+
+    setLoading(true);
     try {
       const data = await api.getTasks(statusFilter, priorityFilter, page, sort);
+      if (requestRef.current !== reqId) return;
+      
       setTasks(data.tasks);
       setTotalPages(data.totalPages);
+      setLoading(false);
     } catch (err) {
-      console.error("Failed to fetch tasks", err);
+      if (requestRef.current !== reqId) return;
+      
+      console.error(`Failed to fetch tasks (Attempt ${attempt})`, err);
+      if (attempt < 12) {
+        setTimeout(() => fetchTasks(true, attempt + 1), 5000);
+      } else {
+        setLoading(false);
+      }
     }
   };
 
-  const fetchProjects = async () => {
+  const fetchProjects = async (isRetry = false, attempt = 1) => {
+    if (!isRetry) projectRequestRef.current += 1;
+    const reqId = projectRequestRef.current;
+
     try {
       const data = await api.getProjects();
+      if (projectRequestRef.current !== reqId) return;
+      
       setProjects(data);
     } catch (err) {
-      console.error("Failed to fetch projects", err);
+      if (projectRequestRef.current !== reqId) return;
+      
+      console.error(`Failed to fetch projects (Attempt ${attempt})`, err);
+      if (attempt < 12) {
+        setTimeout(() => fetchProjects(true, attempt + 1), 5000);
+      }
     }
   };
 
@@ -117,7 +144,7 @@ function App() {
   return (
     <div className="app-container">
       <header className="header">
-        <h1>TaskTracker.</h1>
+        <h1>TaskTracker</h1>
         <button className="btn btn-primary glass-panel" onClick={() => handleOpenModal()}>
           <Plus size={20} /> New Task
         </button>
@@ -177,7 +204,11 @@ function App() {
         ))}
       </div>
 
-      {tasks.length === 0 && (
+      {loading ? (
+        <div style={{textAlign: 'center', marginTop: '3rem', color: 'var(--text-muted)'}}>
+          <p>Loading...</p>
+        </div>
+      ) : tasks.length === 0 && (
         <div style={{textAlign: 'center', marginTop: '3rem', color: 'var(--text-muted)'}}>
           <p>No tasks found.</p>
         </div>
